@@ -1,9 +1,14 @@
-﻿from decimal import Decimal
+"""Репозиторий остатков, журнала операций и аналитики."""
+
+from decimal import Decimal
 from db import get_connection
+
 
 class StockRepository:
     """Репозиторий остатков, журнала операций и аналитики."""
+
     def list_locations_for_product(self, product_id: int) -> list[dict]:
+        """Возвращает места хранения с ненулевым остатком для товара."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -18,6 +23,7 @@ class StockRepository:
                 return list(cur.fetchall())
 
     def add_stock(self, product_id: int, location_id: int, qty: int, user_id: int) -> int:
+        """Увеличивает остаток в месте хранения и пишет запись ADD в журнал."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -30,13 +36,18 @@ class StockRepository:
                 )
                 new_qty = cur.fetchone()[0]
                 cur.execute(
-                    "INSERT INTO operation_log (user_id, product_id, location_id, qty_delta, operation_type) VALUES (%s, %s, %s, %s, 'ADD')",
+                    "INSERT INTO operation_log (user_id, product_id, location_id, qty_delta, operation_type) "
+                    "VALUES (%s, %s, %s, %s, 'ADD')",
                     (user_id, product_id, location_id, qty),
                 )
             conn.commit()
         return new_qty
 
     def remove_stock(self, product_id: int, location_id: int, qty: int, user_id: int) -> int:
+        """Списывает остаток из места хранения и пишет запись REMOVE в журнал.
+
+        При недостаточном остатке откатывает транзакцию и выбрасывает ValueError.
+        """
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -53,13 +64,15 @@ class StockRepository:
                     raise ValueError("Недостаточно остатка в месте")
                 new_qty = updated[0]
                 cur.execute(
-                    "INSERT INTO operation_log (user_id, product_id, location_id, qty_delta, operation_type) VALUES (%s, %s, %s, %s, 'REMOVE')",
+                    "INSERT INTO operation_log (user_id, product_id, location_id, qty_delta, operation_type) "
+                    "VALUES (%s, %s, %s, %s, 'REMOVE')",
                     (user_id, product_id, location_id, -qty),
                 )
             conn.commit()
         return new_qty
 
     def get_total_value(self) -> Decimal:
+        """Возвращает суммарную стоимость всех остатков на складе."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT COALESCE(SUM(s.quantity * p.price), 0) FROM stock s JOIN product p ON s.product_id = p.product_id")
@@ -67,6 +80,7 @@ class StockRepository:
         return Decimal(str(val or 0))
 
     def get_summary_counts(self) -> tuple[int, int, int]:
+        """Возвращает кортеж (число товаров, число мест, всего единиц)."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT COUNT(*) AS cnt FROM product")
@@ -78,6 +92,7 @@ class StockRepository:
         return products_count, locations_count, total_units
 
     def get_low_stock(self) -> list[dict]:
+        """Возвращает товары, суммарный остаток которых ниже min_stock."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -92,6 +107,7 @@ class StockRepository:
                 return list(cur.fetchall())
 
     def get_recent_operations(self, limit: int = 12) -> list[dict]:
+        """Возвращает последние записи журнала операций."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
