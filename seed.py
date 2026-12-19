@@ -1,3 +1,5 @@
+"""Наполнение базы данных StockFinder демонстрационными данными."""
+
 from db import get_connection
 from schema import init_schema
 
@@ -54,6 +56,10 @@ STOCK_ITEMS = [
 
 
 def seed_database() -> None:
+    """Пересоздаёт схему и загружает начальные справочники и остатки.
+
+    Внимание: выполняет TRUNCATE с CASCADE и сбрасывает идентификаторы.
+    """
     init_schema()
     with get_connection() as conn:
         with conn.cursor() as cur:
