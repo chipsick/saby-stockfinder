@@ -1,21 +1,31 @@
-﻿from decimal import Decimal
+"""Репозиторий товаров и поставщиков."""
+
+from decimal import Decimal
 from db import get_connection
+
 
 class ProductRepository:
     """Репозиторий для работы с товарами и поставщиками в БД."""
+
     def list_products(self) -> list[dict]:
+        """Возвращает список товаров для выбора в интерфейсе."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT product_id, name, sku, unit, category, price FROM product ORDER BY name, product_id")
+                cur.execute(
+                    "SELECT product_id, name, sku, unit, category, price "
+                    "FROM product ORDER BY name, product_id"
+                )
                 return list(cur.fetchall())
 
     def list_suppliers(self) -> list[dict]:
+        """Возвращает список поставщиков."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT supplier_id, name, inn, phone FROM supplier ORDER BY name")
                 return list(cur.fetchall())
 
     def get_by_id(self, product_id: int) -> dict | None:
+        """Возвращает карточку товара с поставщиком по ID или None."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -29,16 +39,28 @@ class ProductRepository:
                 return cur.fetchone()
 
     def exists_sku(self, sku: str) -> bool:
+        """Проверяет, существует ли товар с таким SKU (без учёта регистра)."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1 FROM product WHERE LOWER(sku) = LOWER(%s) LIMIT 1", (sku,))
                 return cur.fetchone() is not None
 
-    def create(self, name: str, sku: str, unit: str, category: str | None, supplier_id: int | None, price: Decimal, min_stock: int) -> int:
+    def create(
+        self,
+        name: str,
+        sku: str,
+        unit: str,
+        category: str | None,
+        supplier_id: int | None,
+        price: Decimal,
+        min_stock: int,
+    ) -> int:
+        """Создаёт запись товара и возвращает его ID."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO product (name, sku, unit, category, supplier_id, price, min_stock) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING product_id",
+                    "INSERT INTO product (name, sku, unit, category, supplier_id, price, min_stock) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING product_id",
                     (name, sku, unit, category, supplier_id, price, min_stock),
                 )
                 product_id = cur.fetchone()[0]
@@ -46,6 +68,7 @@ class ProductRepository:
         return product_id
 
     def list_with_suppliers_and_totals(self) -> list[dict]:
+        """Возвращает товары с поставщиками и суммарным остатком по складу."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -62,6 +85,7 @@ class ProductRepository:
                 return list(cur.fetchall())
 
     def search_with_locations(self) -> list[dict]:
+        """Возвращает строки товаров с привязкой к местам хранения и остаткам."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
                 cur.execute(
