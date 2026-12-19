@@ -1,8 +1,11 @@
+"""Генератор иконки приложения StockFinder в формате ICO."""
+
 from pathlib import Path
 import struct
 
 
 def build_ico(output_path: Path, size: int = 32) -> None:
+    """Генерирует квадратный ICO-файл с эмблемой коробки и сохраняет на диск."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     bg = (24, 30, 42, 255)
