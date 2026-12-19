@@ -1,18 +1,26 @@
 from pathlib import Path
 import threading
-import customtkinter as ctk
 from tkinter import messagebox
+import customtkinter as ctk
 
-from service import StockService
+from services.warehouse_service import WarehouseService
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 
 class StockFinderApp(ctk.CTk):
-    def __init__(self, service: StockService | None = None):
+    """Главное окно приложения StockFinder для учёта товаров и мест хранения."""
+
+    def __init__(self, service: WarehouseService | None = None) -> None:
+        """Инициализирует интерфейс и сервис складских операций.
+
+        Args:
+            service (WarehouseService | None): Экземпляр сервиса. Если не передан,
+                создаётся новый сервис по умолчанию.
+        """
         super().__init__()
-        self.service = service or StockService()
+        self.service = service or WarehouseService()
         self.io_lock = threading.Lock()
 
         self.title("StockFinder — Учёт расположения товаров")
@@ -32,6 +40,7 @@ class StockFinderApp(ctk.CTk):
         self.open_search()
 
     def _load_icon(self) -> None:
+        """Загружает иконку окна из папки assets, если файл существует."""
         ico = Path(__file__).resolve().parent / "assets" / "stockfinder.ico"
         if ico.exists():
             try:
@@ -39,20 +48,36 @@ class StockFinderApp(ctk.CTk):
             except Exception:
                 pass
 
-    def _run_bg(self, fn, on_ok, on_err=None):
-        def task():
+    def _show_error(self, title: str, message: str) -> None:
+        """Показывает модальное окно ошибки в главном потоке UI."""
+        messagebox.showerror(title, message)
+
+    def _run_bg(self, fn, on_ok, on_err=None, err_title: str = "Ошибка") -> None:
+        """Выполняет функцию работы с БД в фоне и возвращает результат в UI-поток.
+
+        Args:
+            fn: Функция без аргументов, возвращающая результат.
+            on_ok: Колбэк успешного завершения.
+            on_err: Опциональный обработчик исключения.
+            err_title: Заголовок окна ошибки по умолчанию.
+        """
+        def task() -> None:
             with self.io_lock:
                 try:
                     res = fn()
                 except Exception as exc:
-                    err_cb = on_err or (lambda e: messagebox.showerror("Ошибка", str(e)))
-                    self.after(0, lambda e=exc: err_cb(e))
+                    if on_err is not None:
+                        self.after(0, lambda e=exc: on_err(e))
+                    else:
+                        msg = str(exc)
+                        self.after(0, lambda m=msg: self._show_error(err_title, m))
                     return
             self.after(0, lambda r=res: on_ok(r))
 
         threading.Thread(target=task, daemon=True).start()
 
-    def _make_sidebar(self):
+    def _make_sidebar(self) -> None:
+        """Создаёт боковое меню навигации."""
         self.sidebar = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color="#16181d")
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_rowconfigure(10, weight=1)
@@ -71,7 +96,7 @@ class StockFinderApp(ctk.CTk):
             text_color="#8a93a2",
         ).grid(row=1, column=0, padx=20, pady=(0, 22), sticky="w")
 
-        self.menu_btns = {}
+        self.menu_btns: dict[str, ctk.CTkButton] = {}
         tabs = [
             ("search", "Поиск и остатки", self.open_search),
             ("placement", "Размещение и приход", self.open_placement),
@@ -93,7 +118,8 @@ class StockFinderApp(ctk.CTk):
             btn.grid(row=idx, column=0, padx=12, pady=4, sticky="ew")
             self.menu_btns[key] = btn
 
-    def _make_pages(self):
+    def _make_pages(self) -> None:
+        """Создаёт контейнер и все страницы интерфейса."""
         self.container = ctk.CTkFrame(self, corner_radius=0, fg_color="#0f1115")
         self.container.grid(row=0, column=1, sticky="nsew", padx=18, pady=18)
         self.container.grid_columnconfigure(0, weight=1)
@@ -109,29 +135,35 @@ class StockFinderApp(ctk.CTk):
         self._build_catalog_page()
         self._build_analytics_page()
 
-    def _switch_page(self, active: str, page: ctk.CTkFrame):
+    def _switch_page(self, active: str, page: ctk.CTkFrame) -> None:
+        """Переключает активную вкладку и подсвечивает кнопку меню."""
         for p in (self.page_search, self.page_placement, self.page_catalog, self.page_analytics):
             p.pack_forget()
         for k, b in self.menu_btns.items():
             b.configure(fg_color="#252932" if k == active else "transparent")
         page.pack(fill="both", expand=True)
 
-    def open_search(self):
+    def open_search(self) -> None:
+        """Открывает вкладку поиска и остатков."""
         self._switch_page("search", self.page_search)
 
-    def open_placement(self):
+    def open_placement(self) -> None:
+        """Открывает вкладку размещения и обновляет выпадающие списки."""
         self._switch_page("placement", self.page_placement)
         self._reload_combos()
 
-    def open_catalog(self):
+    def open_catalog(self) -> None:
+        """Открывает справочник товаров и обновляет данные."""
         self._switch_page("catalog", self.page_catalog)
         self.refresh_catalog()
 
-    def open_analytics(self):
+    def open_analytics(self) -> None:
+        """Открывает аналитику и журнал операций."""
         self._switch_page("analytics", self.page_analytics)
         self.refresh_analytics()
 
-    def _build_search_page(self):
+    def _build_search_page(self) -> None:
+        """Собирает элементы вкладки поиска."""
         ctk.CTkLabel(
             self.page_search,
             text="Поиск расположения товара",
@@ -195,11 +227,13 @@ class StockFinderApp(ctk.CTk):
         self.results_box.pack(fill="both", expand=True)
         self._show_hint("Введите название, SKU или ID либо нажмите «Все остатки»")
 
-    def _clear_results(self):
+    def _clear_results(self) -> None:
+        """Очищает область результатов поиска."""
         for w in self.results_box.winfo_children():
             w.destroy()
 
-    def _show_hint(self, text: str):
+    def _show_hint(self, text: str) -> None:
+        """Показывает подсказку или сообщение об отсутствии результатов."""
         self._clear_results()
         ctk.CTkLabel(
             self.results_box,
@@ -208,7 +242,8 @@ class StockFinderApp(ctk.CTk):
             text_color="#8a93a2",
         ).pack(pady=30)
 
-    def search_by_query(self):
+    def search_by_query(self) -> None:
+        """Запускает поиск товаров по названию или SKU."""
         q = self.query_input.get().strip()
         if not q:
             messagebox.showwarning("Внимание", "Введите название или SKU")
@@ -216,17 +251,19 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             lambda: self.service.search_products_with_locations(q),
             lambda rows: self._draw_search_rows(rows, f"По запросу «{q}» ничего не найдено"),
-            lambda e: messagebox.showerror("Ошибка поиска", str(e)),
+            err_title="Ошибка поиска",
         )
 
-    def show_all_stocks(self):
+    def show_all_stocks(self) -> None:
+        """Загружает все строки остатков по товарам."""
         self._run_bg(
             lambda: self.service.search_products_with_locations(""),
             lambda rows: self._draw_search_rows(rows, "В базе пока нет товаров"),
-            lambda e: messagebox.showerror("Ошибка загрузки", str(e)),
+            err_title="Ошибка загрузки",
         )
 
-    def search_by_id(self):
+    def search_by_id(self) -> None:
+        """Запускает поиск расположений товара по числовому ID."""
         raw = self.id_input.get().strip()
         if not raw.isdigit():
             messagebox.showwarning("Некорректный ID", "Введите целое число больше 0")
@@ -234,10 +271,11 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             lambda: self.service.get_product_locations_by_id(int(raw)),
             self._draw_by_id,
-            lambda e: messagebox.showerror("Поиск по ID", str(e)),
+            err_title="Поиск по ID",
         )
 
-    def _draw_search_rows(self, rows: list[dict], empty_text: str):
+    def _draw_search_rows(self, rows: list[dict], empty_text: str) -> None:
+        """Отрисовывает карточки найденных товаров и их остатков."""
         self._clear_results()
         if not rows:
             self._show_hint(empty_text)
@@ -296,7 +334,8 @@ class StockFinderApp(ctk.CTk):
                     command=lambda pid=r["product_id"], lid=r["location_id"]: self._take_one(pid, lid),
                 ).pack(anchor="e", pady=(6, 0))
 
-    def _draw_by_id(self, data: dict):
+    def _draw_by_id(self, data: dict) -> None:
+        """Отрисовывает карточку товара и список мест хранения."""
         self._clear_results()
         prod = data["product"]
         locs = data["locations"]
@@ -347,8 +386,9 @@ class StockFinderApp(ctk.CTk):
                 text_color="#52b788",
             ).pack(side="right", padx=14, pady=10)
 
-    def _take_one(self, product_id: int, location_id: int):
-        def run():
+    def _take_one(self, product_id: int, location_id: int) -> None:
+        """Списывает 1 единицу товара из указанного места и обновляет список."""
+        def run() -> list[dict]:
             self.service.remove_stock(product_id, location_id, 1)
             q = self.query_input.get().strip()
             return self.service.search_products_with_locations(q)
@@ -356,10 +396,11 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             run,
             lambda rows: self._draw_search_rows(rows, "Список пуст"),
-            lambda e: messagebox.showerror("Ошибка списания", str(e)),
+            err_title="Ошибка списания",
         )
 
-    def _build_placement_page(self):
+    def _build_placement_page(self) -> None:
+        """Собирает формы размещения остатков, создания товаров и мест."""
         ctk.CTkLabel(
             self.page_placement,
             text="Размещение остатков, товары и места хранения",
@@ -463,13 +504,15 @@ class StockFinderApp(ctk.CTk):
             command=self.create_location,
         ).grid(row=4, column=0, columnspan=2, sticky="ew", padx=18, pady=(10, 16))
 
-    def _form_row(self, parent, row: int, label: str, placeholder: str) -> ctk.CTkEntry:
+    def _form_row(self, parent: ctk.CTkFrame, row: int, label: str, placeholder: str) -> ctk.CTkEntry:
+        """Создаёт строку формы с подписью и полем ввода."""
         ctk.CTkLabel(parent, text=label).grid(row=row, column=0, sticky="w", padx=(18, 8), pady=6)
         entry = ctk.CTkEntry(parent, placeholder_text=placeholder, height=32)
         entry.grid(row=row, column=1, sticky="ew", padx=(0, 18), pady=6)
         return entry
 
-    def _reload_combos(self, sel_prod: int | None = None, sel_loc: int | None = None):
+    def _reload_combos(self, sel_prod: int | None = None, sel_loc: int | None = None) -> None:
+        """Обновляет списки товаров, мест хранения и поставщиков."""
         def fetch():
             return (
                 self.service.list_products(),
@@ -477,7 +520,7 @@ class StockFinderApp(ctk.CTk):
                 self.service.list_suppliers(),
             )
 
-        def apply(data):
+        def apply(data) -> None:
             prods, locs, sups = data
             self.product_ids = {f"#{p['product_id']} — {p['name']} ({p['sku']})": p["product_id"] for p in prods}
             self.location_ids = {
@@ -499,9 +542,10 @@ class StockFinderApp(ctk.CTk):
             self.combo_sup.configure(values=s_list)
             self.combo_sup.set("Не указан")
 
-        self._run_bg(fetch, apply, lambda e: messagebox.showerror("Ошибка списков", str(e)))
+        self._run_bg(fetch, apply, err_title="Ошибка списков")
 
-    def create_product(self):
+    def create_product(self) -> None:
+        """Добавляет новый товар через сервис."""
         name = self.prod_name_in.get()
         sku = self.prod_sku_in.get()
         unit = self.prod_unit_in.get()
@@ -509,7 +553,7 @@ class StockFinderApp(ctk.CTk):
         price = self.prod_price_in.get()
         sup_id = self.supplier_ids.get(self.combo_sup.get())
 
-        def on_done(pid: int):
+        def on_done(pid: int) -> None:
             messagebox.showinfo("Готово", f"Товар добавлен (ID {pid})")
             self.prod_name_in.delete(0, "end")
             self.prod_sku_in.delete(0, "end")
@@ -519,10 +563,11 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             lambda: self.service.add_product(name, sku, unit, cat, supplier_id=sup_id, price=price),
             on_done,
-            lambda e: messagebox.showerror("Ошибка создания товара", str(e)),
+            err_title="Ошибка создания товара",
         )
 
-    def create_location(self):
+    def create_location(self) -> None:
+        """Добавляет новое место хранения через сервис."""
         loc_name = self.loc_name_in.get()
         zr = self.loc_zr_in.get().split(",")
         zone = zr[0].strip() if len(zr) > 0 else "-"
@@ -532,7 +577,7 @@ class StockFinderApp(ctk.CTk):
         shelf = sc[0].strip() if len(sc) > 0 else "-"
         cell = sc[1].strip() if len(sc) > 1 else "-"
 
-        def on_done(lid: int):
+        def on_done(lid: int) -> None:
             messagebox.showinfo("Готово", f"Место добавлено (ID {lid})")
             self.loc_name_in.delete(0, "end")
             self.loc_zr_in.delete(0, "end")
@@ -542,10 +587,11 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             lambda: self.service.add_location(loc_name, zone, rack, shelf, cell),
             on_done,
-            lambda e: messagebox.showerror("Ошибка добавления места", str(e)),
+            err_title="Ошибка добавления места",
         )
 
-    def save_placement(self):
+    def save_placement(self) -> None:
+        """Сохраняет приход товара в выбранное место хранения."""
         pid = self.product_ids.get(self.combo_prod.get())
         lid = self.location_ids.get(self.combo_loc.get())
         if not pid or not lid:
@@ -557,17 +603,18 @@ class StockFinderApp(ctk.CTk):
             messagebox.showwarning("Внимание", "Введите целое число больше 0")
             return
 
-        def on_done(new_qty: int):
+        def on_done(new_qty: int) -> None:
             messagebox.showinfo("Готово", f"Остаток в месте: {new_qty}")
             self.qty_input.delete(0, "end")
 
         self._run_bg(
             lambda: self.service.add_stock(pid, lid, int(raw_qty)),
             on_done,
-            lambda e: messagebox.showerror("Ошибка размещения", str(e)),
+            err_title="Ошибка размещения",
         )
 
-    def _build_catalog_page(self):
+    def _build_catalog_page(self) -> None:
+        """Собирает вкладку справочника товаров."""
         top = ctk.CTkFrame(self.page_catalog, fg_color="transparent")
         top.pack(fill="x", pady=(0, 12))
 
@@ -582,8 +629,9 @@ class StockFinderApp(ctk.CTk):
         self.catalog_box = ctk.CTkScrollableFrame(self.page_catalog, fg_color="#181b22", corner_radius=10)
         self.catalog_box.pack(fill="both", expand=True)
 
-    def refresh_catalog(self):
-        def render(items: list[dict]):
+    def refresh_catalog(self) -> None:
+        """Обновляет список товаров, поставщиков и суммарных остатков."""
+        def render(items: list[dict]) -> None:
             for w in self.catalog_box.winfo_children():
                 w.destroy()
 
@@ -601,10 +649,11 @@ class StockFinderApp(ctk.CTk):
         self._run_bg(
             self.service.get_products_with_suppliers,
             render,
-            lambda e: messagebox.showerror("Ошибка справочника", str(e)),
+            err_title="Ошибка справочника",
         )
 
-    def _build_analytics_page(self):
+    def _build_analytics_page(self) -> None:
+        """Собирает вкладку аналитики и журнала операций."""
         top = ctk.CTkFrame(self.page_analytics, fg_color="transparent")
         top.pack(fill="x", pady=(0, 12))
 
@@ -627,7 +676,8 @@ class StockFinderApp(ctk.CTk):
         self.analytics_box = ctk.CTkScrollableFrame(self.page_analytics, fg_color="#181b22", corner_radius=10)
         self.analytics_box.pack(fill="both", expand=True)
 
-    def _kpi_card(self, parent, col: int, title: str, val: str, color: str) -> ctk.CTkLabel:
+    def _kpi_card(self, parent: ctk.CTkFrame, col: int, title: str, val: str, color: str) -> ctk.CTkLabel:
+        """Создаёт карточку ключевого показателя."""
         card = ctk.CTkFrame(parent, fg_color="#181b22", corner_radius=10)
         card.grid(row=0, column=col, sticky="ew", padx=4)
         ctk.CTkLabel(card, text=title, font=ctk.CTkFont(size=12), text_color="#8a93a2").pack(anchor="w", padx=16, pady=(12, 2))
@@ -635,11 +685,12 @@ class StockFinderApp(ctk.CTk):
         lbl.pack(anchor="w", padx=16, pady=(0, 12))
         return lbl
 
-    def refresh_analytics(self):
+    def refresh_analytics(self) -> None:
+        """Обновляет KPI, список дефицита и последние операции."""
         def fetch():
             return self.service.get_analytics_summary(), self.service.get_recent_operations(limit=15)
 
-        def render(data):
+        def render(data) -> None:
             summary, ops = data
             for w in self.analytics_box.winfo_children():
                 w.destroy()
@@ -682,7 +733,7 @@ class StockFinderApp(ctk.CTk):
                     anchor="w", padx=18, pady=2
                 )
 
-        self._run_bg(fetch, render, lambda e: messagebox.showerror("Ошибка аналитики", str(e)))
+        self._run_bg(fetch, render, err_title="Ошибка аналитики")
 
 
 if __name__ == "__main__":
