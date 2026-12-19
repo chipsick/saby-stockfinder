@@ -1,14 +1,23 @@
-﻿from db import get_connection
+"""Репозиторий мест хранения."""
+
+from db import get_connection
+
 
 class LocationRepository:
     """Репозиторий для работы с местами хранения в БД."""
+
     def list_locations(self) -> list[dict]:
+        """Возвращает список всех мест хранения."""
         with get_connection(as_dict=True) as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT location_id, name, zone, rack, shelf, cell FROM location ORDER BY name, zone, rack, shelf, cell")
+                cur.execute(
+                    "SELECT location_id, name, zone, rack, shelf, cell "
+                    "FROM location ORDER BY name, zone, rack, shelf, cell"
+                )
                 return list(cur.fetchall())
 
     def create_or_get(self, name: str, zone: str, rack: str, shelf: str, cell: str) -> int:
+        """Создаёт место хранения или возвращает ID существующего."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
