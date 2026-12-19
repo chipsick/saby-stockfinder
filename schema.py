@@ -1,3 +1,5 @@
+"""Инициализация схемы таблиц и индексов PostgreSQL для StockFinder."""
+
 from db import get_connection
 
 CREATE_TABLES_SQL = """
@@ -64,6 +66,7 @@ CREATE TABLE IF NOT EXISTS operation_log (
 
 
 def init_schema() -> None:
+    """Создаёт таблицы, ограничения и индексы в базе данных, если их ещё нет."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(CREATE_TABLES_SQL)
