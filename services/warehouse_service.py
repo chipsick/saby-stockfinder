@@ -1,9 +1,11 @@
-﻿from models import LocationRepository, ProductRepository, StockRepository
+"""Сервисный слой координации складских операций StockFinder."""
+
+from models import LocationRepository, ProductRepository, StockRepository
 from services.validators import parse_price, validate_positive_id, validate_qty
 
 
 class WarehouseService:
-    """Сервис координации складских операций поверх репозиториев."""
+    """Координирует бизнес-логику поверх репозиториев товаров, мест и остатков."""
 
     def __init__(
         self,
@@ -19,6 +21,9 @@ class WarehouseService:
             locations (LocationRepository | None): Репозиторий мест хранения.
             stock (StockRepository | None): Репозиторий остатков и журнала.
             default_user_id (int): ID пользователя по умолчанию (не bool, > 0).
+
+        Raises:
+            ValueError: Если default_user_id некорректен.
         """
         self.products = products or ProductRepository()
         self.locations = locations or LocationRepository()
@@ -58,11 +63,10 @@ class WarehouseService:
         """Возвращает расположения товара по его идентификатору.
 
         Args:
-            product_id (int): Идентификатор товара. Должен быть положительным
-                целым числом (не bool).
+            product_id (int): Идентификатор товара (не bool, > 0).
 
         Returns:
-            dict: Словарь с карточкой товара, списком мест и общим остатком.
+            dict: Словарь с данными о карточке товара, местах и общем остатке.
 
         Raises:
             ValueError: Если ID некорректен или товар не найден.
@@ -121,7 +125,7 @@ class WarehouseService:
             category (str | None): Категория товара.
             supplier_id (int | None): ID поставщика.
             price (object): Цена за единицу.
-            min_stock (int): Минимальный остаток.
+            min_stock (int): Минимальный остаток (не bool, >= 0).
 
         Returns:
             int: Идентификатор созданного товара.
@@ -132,11 +136,11 @@ class WarehouseService:
         p_name, p_sku = (name or "").strip(), (sku or "").strip()
         p_unit = (unit or "шт").strip() or "шт"
         p_cat = (category or "").strip() or None
-        p_price = parse_price(price)
         if not p_name or not p_sku:
             raise ValueError("Заполните название и SKU")
-        if min_stock < 0:
+        if isinstance(min_stock, bool) or not isinstance(min_stock, int) or min_stock < 0:
             raise ValueError("Минимальный остаток не может быть меньше 0")
+        p_price = parse_price(price)
         if self.products.exists_sku(p_sku):
             raise ValueError(f"SKU {p_sku} уже существует")
         return self.products.create(p_name, p_sku, p_unit, p_cat, supplier_id, p_price, min_stock)
@@ -182,16 +186,24 @@ class WarehouseService:
             product_id (int): ID товара (не bool, > 0).
             location_id (int): ID места хранения (не bool, > 0).
             qty (int): Количество для прихода (не bool, > 0).
-            user_id (int | None): ID пользователя для журнала.
+            user_id (int | None): ID пользователя для журнала (не bool, > 0).
 
         Returns:
             int: Новый остаток в месте хранения.
+
+        Raises:
+            ValueError: При некорректных аргументах.
         """
+        uid = (
+            validate_positive_id(user_id, "ID пользователя")
+            if user_id is not None
+            else self._default_user_id
+        )
         return self.stock.add_stock(
             validate_positive_id(product_id, "ID товара"),
             validate_positive_id(location_id, "ID места"),
             validate_qty(qty),
-            user_id if user_id is not None else self._default_user_id,
+            uid,
         )
 
     def remove_stock(self, product_id: int, location_id: int, qty: int, user_id: int | None = None) -> int:
@@ -201,7 +213,7 @@ class WarehouseService:
             product_id (int): ID товара (не bool, > 0).
             location_id (int): ID места хранения (не bool, > 0).
             qty (int): Количество для списания (не bool, > 0).
-            user_id (int | None): ID пользователя для журнала.
+            user_id (int | None): ID пользователя для журнала (не bool, > 0).
 
         Returns:
             int: Новый остаток в месте хранения.
@@ -209,11 +221,16 @@ class WarehouseService:
         Raises:
             ValueError: При недостаточном остатке или некорректных аргументах.
         """
+        uid = (
+            validate_positive_id(user_id, "ID пользователя")
+            if user_id is not None
+            else self._default_user_id
+        )
         return self.stock.remove_stock(
             validate_positive_id(product_id, "ID товара"),
             validate_positive_id(location_id, "ID места"),
             validate_qty(qty),
-            user_id if user_id is not None else self._default_user_id,
+            uid,
         )
 
     def get_products_with_suppliers(self) -> list[dict]:
