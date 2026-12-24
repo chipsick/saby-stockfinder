@@ -9,6 +9,8 @@
 
 ## Установка и запуск
 
+> Все команды ниже выполняются из корня репозитория `stockfinder`.
+
 1. Клонируйте репозиторий и перейдите в его каталог:
 
 ```bash
@@ -29,8 +31,13 @@ python -m venv venv
 pip install customtkinter psycopg[binary] pytest
 ```
 
+4. Запустите службу PostgreSQL (например, `postgresql-x64-16` в `services.msc` или от имени администратора `Start-Service postgresql-x64-16`) и создайте базу данных `stockfinder`, если её ещё нет:
 
-4. Запустите службу PostgreSQL (например, `postgresql-x64-16` в `services.msc` или от имени администратора `Start-Service postgresql-x64-16`) и создайте базу данных `stockfinder`, если её ещё нет.
+```bash
+createdb -U postgres stockfinder
+```
+
+*(Либо выполните `CREATE DATABASE stockfinder;` в `psql` или pgAdmin.)*
 
 5. При необходимости задайте переменные окружения для подключения к БД (значения по умолчанию указаны в `db.py`):
 
@@ -46,7 +53,7 @@ pip install customtkinter psycopg[binary] pytest
 $env:SF_DB_PASSWORD="your_password"
 ```
 
-6. Создайте таблицы и заполните справочники:
+6. Создайте таблицы и заполните справочники демонстрационными данными (включая стартового пользователя `admin` с ID 1):
 
 ```bash
 python schema.py
@@ -65,8 +72,10 @@ python app.py
 
 ## Тесты
 
+Модульные тесты проверяют функции валидации и бизнес-логику сервисного слоя с использованием моков (запущенная СУБД не требуется):
+
 ```bash
-python -m pytest
+python -m pytest -v
 ```
 
 ## Структура проекта
@@ -75,5 +84,7 @@ python -m pytest
 - `models/` — репозитории для работы с БД (`ProductRepository`, `LocationRepository`, `StockRepository`).
 - `services/` — валидация входных данных (`validators.py`) и логика складских операций (`WarehouseService`).
 - `tests/` — unit-тесты (`pytest`).
+- `assets/` — иконка приложения (`stockfinder.ico`).
 - `db.py` — подключение к PostgreSQL.
 - `schema.py`, `seed.py` — создание таблиц и начальное заполнение справочников.
+- `make_icon.py` — генератор иконки приложения.
