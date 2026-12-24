@@ -29,7 +29,6 @@ python -m venv venv
 pip install customtkinter psycopg[binary] pytest
 ```
 
-*(Если в репозитории есть `requirements.txt`, можно использовать `pip install -r requirements.txt`.)*
 
 4. Запустите службу PostgreSQL (например, `postgresql-x64-16` в `services.msc` или от имени администратора `Start-Service postgresql-x64-16`) и создайте базу данных `stockfinder`, если её ещё нет.
 
